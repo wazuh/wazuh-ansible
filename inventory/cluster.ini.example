@@ -1,0 +1,45 @@
+# Wazuh cluster (wazuh-distributed.yml). Copy this file to inventory.ini, in the folder of the clone, and fill
+# in the addresses. ansible.cfg reads inventory.ini, so the playbooks need no -i.
+#
+# Use any host names and any number of hosts per group. The first host of managers is the master node, the
+# others are workers. Each node is named after its host name; set wazuh_node_name on a host to name it
+# otherwise. To add a node, add its line and run the playbook again, without --limit.
+#
+# ansible_host  the address Ansible connects to, and agents enroll through: a public IP or a DNS name.
+#               It is added to the Wazuh manager certificates.
+# private_ip    the address the nodes use between themselves. Same as ansible_host on a local network.
+
+[indexers]
+indexer-1 ansible_host=<PUBLIC_IP> private_ip=<PRIVATE_IP>
+indexer-2 ansible_host=<PUBLIC_IP> private_ip=<PRIVATE_IP>
+indexer-3 ansible_host=<PUBLIC_IP> private_ip=<PRIVATE_IP>
+
+[managers]
+manager-1 ansible_host=<PUBLIC_IP> private_ip=<PRIVATE_IP>
+manager-2 ansible_host=<PUBLIC_IP> private_ip=<PRIVATE_IP>
+
+[dashboards]
+dashboard ansible_host=<PUBLIC_IP> private_ip=<PRIVATE_IP>
+
+# Optional: an address every manager node shares, such as a load balancer, for the agents.
+# [managers:vars]
+# agent_san=["<SHARED_ADDRESS>"]
+
+# Optional: the endpoints to install the Wazuh agent on (wazuh-agent.yml).
+[agents]
+# agent1 ansible_host=<AGENT1_IP>
+# Windows agents: WinRM over HTTPS (port 5986).
+# win1 ansible_host=<WINDOWS_IP> ansible_connection=winrm ansible_port=5986 ansible_user=<WINDOWS_USERNAME> ansible_password=<WINDOWS_PASSWORD> ansible_winrm_server_cert_validation=ignore
+
+[wazuh:children]
+indexers
+managers
+dashboards
+agents
+
+# Applies only to the hosts of this inventory.
+[wazuh:vars]
+ansible_user=<USERNAME>
+ansible_ssh_private_key_file=<PATH_TO_PRIVATE_KEY_FILE>
+# Accept the host key of a new host, and refuse a host whose key changed.
+ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new'

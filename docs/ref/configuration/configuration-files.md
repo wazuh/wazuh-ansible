@@ -2,57 +2,96 @@
 
 ## Inventory File
 
-Here is an example of an inventory file that can be used to deploy Wazuh with Ansible. This file defines the nodes, their respective IP addresses, and the necessary variables for connection.
+The repository ships example inventories in `inventory/`, and an `ansible.cfg` that reads `inventory.ini` from the folder of the clone. Copy an example to `inventory.ini`, fill in the addresses, and run the playbooks from that folder with no `-i`:
+
+```shell
+cp inventory/cluster.ini.example inventory.ini   # or inventory/aio.ini.example
+ansible-playbook wazuh-distributed.yml
+```
+
+`inventory.ini` is listed in `.gitignore`. `-i` on the command line still takes precedence over `ansible.cfg`.
+
+Each host has:
+
+- `ansible_host`: the address Ansible connects to, and the address agents enroll through, such as a public IP address or a DNS name. It is added to the Wazuh manager certificates (see `wazuh_manager_san_ansible_host` in [Variables](../variables.md)).
+- `private_ip`: the address the components use between themselves. Use the same address as `ansible_host` on a local network.
+
+The examples set `StrictHostKeyChecking=accept-new` for the hosts of the inventory: SSH accepts the host key of a new host and refuses a host whose key changed.
 
 ### Inventory file for AIO deployment
 
-For an All-in-One (AIO) deployment, the inventory file specifies a single node with its public and private IP addresses, along with the required connection variables.
+For an All-in-One (AIO) deployment, the inventory has a single host in the `aio` group (`inventory/aio.ini.example`):
 
 ```ini
 [aio]
-aio_node ansible_host=<aio_public_ip> private_ip=<aio_private_ip>
+wazuh-aio ansible_host=<PUBLIC_IP_OR_DNS> private_ip=<PRIVATE_IP>
 
-[aio:vars]
-ansible_user=vagrant
-ansible_ssh_common_args='-o StrictHostKeyChecking=no'
-ansible_ssh_private_key_file=/path/to/key.pem
+[agents]
+# agent1 ansible_host=<AGENT1_IP>
+
+[wazuh:children]
+aio
+agents
+
+[wazuh:vars]
+ansible_user=<USERNAME>
+ansible_ssh_private_key_file=<PATH_TO_PRIVATE_KEY_FILE>
+ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new'
 ```
 
 ### Inventory file for Distributed deployment
 
-For a distributed deployment, the inventory file specifies multiple nodes, each with its public IP address (or FQDN) and private IP address. This setup includes:
+For a distributed deployment, `wazuh-distributed.yml` builds the cluster from three inventory groups (`inventory/cluster.ini.example`):
 
-- `wi1`, `wi2`, `wi3`: Wazuh Indexer nodes
-- `manager`, `worker`: Wazuh Managers.
-- `dashboard`: Wazuh Dashboard.
+- `indexers`: the Wazuh Indexer nodes.
+- `managers`: the Wazuh Manager nodes. The first host is the master node, the others are workers.
+- `dashboards`: the Wazuh Dashboard node.
 
-Each entry defines the required connection details, allowing Ansible to efficiently manage and configure the environment. Ensure that node names remain consistent with those used in the documentation's inventory examples.
+Host names are free, and each group takes any number of hosts. Each node is named after its inventory host name; set `wazuh_node_name` on a host to name its node otherwise. The node name goes into its certificates and, on a Wazuh manager, into the cluster configuration.
 
-The `private_ip` of `manager` is the address the workers use to reach the master on the cluster port (`1516`), and the master binds that port to it. Use its address on the network between the manager nodes. See [Cluster bind address](../roles/wazuh-manager.md#cluster-bind-address).
+The `private_ip` of the master node is the address the workers use to reach it on the cluster port (`1516`), and the master binds that port to it. Use its address on the network between the manager nodes. See [Cluster bind address](../roles/wazuh-manager.md#cluster-bind-address).
 
 ```ini
-[all]
-wi1 ansible_host=<indexer1_public_ip> private_ip=<indexer1_private_ip>
-wi2 ansible_host=<indexer2_public_ip> private_ip=<indexer2_private_ip>
-wi3 ansible_host=<indexer3_public_ip> private_ip=<indexer3_private_ip>
-manager ansible_host=<manager_public_ip> private_ip=<manager_private_ip>
-worker ansible_host=<worker_public_ip> private_ip=<worker_private_ip>
-dashboard ansible_host=<dashboard_public_ip> private_ip=<dashboard_private_ip>
+[indexers]
+indexer-1 ansible_host=<PUBLIC_IP> private_ip=<PRIVATE_IP>
+indexer-2 ansible_host=<PUBLIC_IP> private_ip=<PRIVATE_IP>
+indexer-3 ansible_host=<PUBLIC_IP> private_ip=<PRIVATE_IP>
 
-[wi_cluster]
-wi1
-wi2
-wi3
+[managers]
+manager-1 ansible_host=<PUBLIC_IP> private_ip=<PRIVATE_IP>
+manager-2 ansible_host=<PUBLIC_IP> private_ip=<PRIVATE_IP>
 
-[all:vars]
-ansible_user=vagrant
-ansible_ssh_common_args='-o StrictHostKeyChecking=no'
-ansible_ssh_private_key_file=/path/to/private_key.pem
+[dashboards]
+dashboard ansible_host=<PUBLIC_IP> private_ip=<PRIVATE_IP>
+
+[agents]
+# agent1 ansible_host=<AGENT1_IP>
+
+[wazuh:children]
+indexers
+managers
+dashboards
+agents
+
+[wazuh:vars]
+ansible_user=<USERNAME>
+ansible_ssh_private_key_file=<PATH_TO_PRIVATE_KEY_FILE>
+ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new'
 ```
+
+To add a node to a running cluster, add its line to the group and run `wazuh-distributed.yml` again, without `--limit`: the existing Wazuh Indexer nodes must learn the new node (`plugins.security.nodes_dn`) before it can join.
+
+The run starts by checking the inventory: each group with at least one host, each host in one group only, `private_ip` on every node and a different node name on each node. It stops before installing anything when a check fails, with a message that says what to fix.
+
+#### Inventories without the groups
+
+An inventory written for earlier versions, without the `indexers`, `managers` and `dashboards` groups, keeps working: the Wazuh Indexer nodes in the `wi_cluster` group, and the hosts `manager` (master node), `worker` (optional) and `dashboard`. Its nodes keep the names they had: `indexer`, `indexer-2` and `indexer-3` for the hosts `wi1`, `wi2` and `wi3` (`indexer-<n>` for `wi<n>`), `manager`, `manager-2` and `dashboard`.
+
+To move such a deployment to the groups, keep the node names: set `wazuh_node_name` on each host to the name above. A node name that changes on an existing deployment no longer matches its certificates and its cluster configuration.
 
 ### Inventory file for Wazuh Agent deployment
 
-Deploying Wazuh Agents using Ansible requires an inventory file that lists all target hosts where the agents will be installed. Take the following example as a reference:
+`wazuh-agent.yml` installs the Wazuh agent on the hosts of the `agents` group, in the same inventory as the Wazuh manager or in its own one. Without a token set, the run creates it on the Wazuh manager of the inventory: the `aio` host, or the master node (the first host of `managers`, or the host `manager`). See [Enrollment (token-based)](../roles/wazuh-agent.md#enrollment-token-based).
 
 ```ini
 [agents]
@@ -61,9 +100,9 @@ agent_linux_2 ansible_host=<agent2_ip>
 agent_windows ansible_host=<windows_agent_ip> ansible_user=<windows_agent_user> ansible_password=<windows_agent_password> ansible_connection=winrm ansible_port=5986 ansible_winrm_server_cert_validation=ignore
 
 [agents:vars]
-ansible_user=vagrant
-ansible_ssh_common_args='-o StrictHostKeyChecking=no'
-ansible_ssh_private_key_file=/path/to/private_key.pem
+ansible_user=<USERNAME>
+ansible_ssh_private_key_file=<PATH_TO_PRIVATE_KEY_FILE>
+ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new'
 ```
 
 ## Playbook Configuration
@@ -83,18 +122,13 @@ The playbook `wazuh-aio.yml` includes:
 
 ### Distributed Deployment Playbook
 
-The distributed deployment playbook comes preconfigured with default values tailored to the following setup:
-
-- Three Wazuh Indexer nodes (`wi1`, `wi2`, `wi3`) forming a cluster.
-- Two Wazuh Manager nodes (`manager` and `worker`).
-- A Wazuh Dashboard node (`dashboard`).
+The distributed deployment playbook builds the cluster from the inventory (see [Inventory file for Distributed deployment](#inventory-file-for-distributed-deployment)), with nothing to edit in it. The example inventory has three Wazuh Indexer nodes, two Wazuh Manager nodes (a master and a worker) and a Wazuh Dashboard node.
 
 The playbook `wazuh-distributed.yml` includes:
 
+- **Inventory check**: Checks the groups, `private_ip` and the node names before installing anything, also with `--limit`.
 - Wazuh Indexer role: Handles the configuration and certificate generation for each node.
-- Wazuh Manager role:
-  - Configures the `manager` and `worker` nodes and their connectivity to the Indexer nodes.
-  - When customizing the `instances` section in `wazuh-distributed.yml`, set `role: manager` for both manager and worker nodes, and use `node_type: master` or `node_type: worker` as needed.
+- Wazuh Manager role: Configures the master node (the first host of `managers`) and the workers, and their connectivity to the Indexer nodes.
 - Wazuh Dashboard role: Configures connectivity to both the Wazuh Indexer and Wazuh Manager nodes.
 - **Summary** (`summary.yml`): Ends the run with the Wazuh dashboard address and the file with its password, and the state of each Wazuh service on each host of the run. See [Post-Deployment Steps](../deployment.md#post-deployment-steps).
 

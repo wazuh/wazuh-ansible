@@ -81,7 +81,7 @@ wazuh_indexer_setup_policies:
 
 ## Usage
 
-This role is used in the `wazuh-aio.yml` and `wazuh-distributed.yml` playbooks. In a distributed deployment, it is applied to each indexer node in the inventory.
+This role is used in the `wazuh-aio.yml` and `wazuh-distributed.yml` playbooks. In a distributed deployment, it is applied to each indexer node in the inventory: the hosts of the `indexers` group, or of `wi_cluster` in an inventory without the groups.
 
 ## Related
 

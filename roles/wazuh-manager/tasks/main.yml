@@ -352,7 +352,7 @@
           ansible.builtin.replace:
             path: "{{ wazuh_manager_conf_dir }}/wazuh-manager.conf"
             regexp: '(<node>)[\s\S]*?(</node>)'
-            replace: '<node>{{ hostvars["manager"].private_ip }}</node>'
+            replace: '<node>{{ hostvars[wazuh_cluster_master].private_ip }}</node>'
           when: not single_node
 
     - name: Reload systemd configuration
@@ -438,15 +438,15 @@
       block:
         - name: Wazuh Manager | Connect to the cluster port of the master
           ansible.builtin.wait_for:
-            host: "{{ hostvars['manager'].private_ip }}"
+            host: "{{ hostvars[wazuh_cluster_master].private_ip }}"
             port: 1516
             timeout: 30
       rescue:
         - name: Wazuh Manager | Report that the master is unreachable
           ansible.builtin.fail:
             msg: >-
-              This worker cannot reach the master at {{ hostvars['manager'].private_ip }}:1516.
-              private_ip of the manager must be an address the workers can reach: check routing,
+              This worker cannot reach the master at {{ hostvars[wazuh_cluster_master].private_ip }}:1516.
+              private_ip of the master node ({{ wazuh_cluster_master }}) must be an address the workers can reach: check routing,
               security groups and NAT.
 
     - name: Wazuh Manager | Health check (worker)

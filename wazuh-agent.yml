@@ -9,7 +9,8 @@
     - role: package-urls
 
 # Without wazuh_enrollment_token, create one on the Wazuh manager of the inventory (the first host of
-# aio, or the master node, host manager), delegated from the agent hosts so that --limit still runs it.
+# aio, or the master node: the first host of managers, or the host manager), delegated from the agent hosts so
+# that --limit still runs it.
 # Linear, so that run_once holds; the new token is set on every agent host of the play.
 - name: Create the enrollment token
   hosts: agents
@@ -18,7 +19,8 @@
     # Play vars take precedence over the inventory, so these read the inventory names with a default.
     wazuh_token_manager: >-
       {{ wazuh_enrollment_token_manager
-         | default((groups['aio'] | default([]) + (['manager'] if 'manager' in groups['all'] else [])) | first)
+         | default((groups['aio'] | default([]) + groups['managers'] | default([])
+                    + (['manager'] if 'manager' in groups['all'] else [])) | first)
          | default('') }}
     # The address the token names, which the manager certificates must list: the first of agent_san (the
     # address agents use to reach the cluster), wazuh_manager_ips, the address Ansible reaches the manager
@@ -44,7 +46,7 @@
             that: wazuh_token_manager in hostvars
             fail_msg: >-
               wazuh_enrollment_token is not set, and the inventory has no Wazuh manager to create one on
-              (the first host of aio, or the host manager). Add the manager to the inventory, set
+              (the first host of aio or of managers, or the host manager). Add the manager to the inventory, set
               wazuh_enrollment_token_manager to the host to create it on, or set wazuh_enrollment_token.
             quiet: true
 
