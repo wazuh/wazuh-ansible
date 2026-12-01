@@ -295,7 +295,7 @@
 # Distributed: the cluster tells, asked with the admin certificate, which the REST API accepts before the
 # security configuration is loaded and which does not depend on passwords changed later. A node that
 # joined an existing cluster, also in a run with --limit, sees its security index. A node the others
-# reject (added to instances after they were installed, so their nodes_dn does not list it) never sees a
+# reject (added to the inventory after they were installed, so their nodes_dn does not list it) never sees a
 # cluster manager, and the run stops before anything is loaded.
 - name: Security init | Distributed
   when: not (single_node | bool)
@@ -346,7 +346,7 @@
         wazuh_indexer_security_check_messages:
           '503': >-
             {{ inventory_hostname }} did not see a cluster manager after {{ wazuh_indexer_api_retries }}
-            attempts (GET /_cluster/health answered 503). A node added to instances after the other indexer
+            attempts (GET /_cluster/health answered 503). A node added to the inventory after the other indexer
             nodes were installed is rejected by them until their plugins.security.nodes_dn lists it: run the
             playbook with every Wazuh Indexer node, not --limit to the new one. Otherwise check that most of
             the indexer nodes are up, and journalctl -u wazuh-indexer.

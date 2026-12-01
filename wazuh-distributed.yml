@@ -1,5 +1,16 @@
 ---
 
+# A Wazuh cluster built from the inventory: any host names and any number of nodes, with nothing to edit in
+# this file. See inventory/cluster.ini.example.
+#
+# Inventory groups: indexers, managers and dashboards. The first host of managers is the master node, the
+# others are workers. Each node is named after its inventory host name, or after wazuh_node_name when the
+# host sets it.
+#
+# Inventories without those groups keep working as before: the Wazuh indexer nodes in wi_cluster, and the
+# hosts manager (master node), worker and dashboard. Their nodes keep the names indexer, indexer-<n> (host
+# wi<n>), manager, manager-2 and dashboard, unless wazuh_node_name is set.
+
 - name: Configure package URLs
   hosts: localhost
   roles:
@@ -7,94 +18,144 @@
   run_once: true
   become: false
 
+# On all the hosts of the run, once, so that --limit still checks the whole cluster.
+- name: Check the inventory
+  hosts: all
+  gather_facts: false
+  become: false
+  vars: &cluster
+    # Inventory groups (indexers, managers, dashboards), or an inventory without them.
+    wazuh_cluster_groups: "{{ ['indexers', 'managers', 'dashboards'] | intersect(groups.keys()) | length > 0 }}"
+    wazuh_cluster_indexers: >-
+      {{ groups['indexers'] | default([]) if wazuh_cluster_groups | bool else groups['wi_cluster'] | default([]) }}
+    wazuh_cluster_managers: >-
+      {{ groups['managers'] | default([]) if wazuh_cluster_groups | bool
+         else ['manager', 'worker'] | select('in', groups['all']) | list }}
+    wazuh_cluster_dashboards: >-
+      {{ groups['dashboards'] | default([]) if wazuh_cluster_groups | bool
+         else ['dashboard'] | select('in', groups['all']) | list }}
+    wazuh_cluster_nodes: "{{ wazuh_cluster_indexers + wazuh_cluster_managers + wazuh_cluster_dashboards }}"
+    # The workers join the cluster at the private_ip of this host.
+    wazuh_cluster_master: "{{ wazuh_cluster_managers | first | default('') }}"
+    # Node name of each host: wazuh_node_name, or else its inventory host name (inventory groups) or the
+    # name its node had before the groups.
+    wazuh_cluster_node_names: >-
+      {%- set names = {} -%}
+      {%- for host in wazuh_cluster_nodes -%}
+        {%- if wazuh_cluster_groups | bool -%}
+          {%- set default_name = host -%}
+        {%- elif host is match('^wi[0-9]+$') -%}
+          {%- set default_name = 'indexer' if host == 'wi1' else 'indexer-' ~ host[2:] -%}
+        {%- else -%}
+          {%- set default_name = {'worker': 'manager-2'}.get(host, host) -%}
+        {%- endif -%}
+        {%- set _ = names.update({host: hostvars[host].wazuh_node_name | default(default_name)}) -%}
+      {%- endfor -%}
+      {{ names }}
+    # Own CA: place root-ca.pem and root-ca.key in deployment-config-files/wazuh-ca/ before the first run
+    instances: >-
+      {%- set nodes = {} -%}
+      {%- for host in wazuh_cluster_indexers -%}
+        {%- set _ = nodes.update({host: {'name': wazuh_cluster_node_names[host], 'role': 'indexer',
+                                         'ip': hostvars[host].private_ip}}) -%}
+      {%- endfor -%}
+      {%- for host in wazuh_cluster_managers -%}
+        {%- set _ = nodes.update({host: {'name': wazuh_cluster_node_names[host], 'role': 'manager',
+                                         'ip': hostvars[host].private_ip,
+                                         'node_type': 'master' if loop.first else 'worker',
+                                         'extra_ips': hostvars[host].extra_ips | default([])}}) -%}
+      {%- endfor -%}
+      {%- for host in wazuh_cluster_dashboards -%}
+        {%- set _ = nodes.update({host: {'name': wazuh_cluster_node_names[host], 'role': 'dashboard',
+                                         'ip': hostvars[host].private_ip}}) -%}
+      {%- endfor -%}
+      {{ nodes }}
+    wazuh_indexer_hosts: >-
+      {%- set hosts = [] -%}
+      {%- for host in wazuh_cluster_indexers -%}
+        {%- set _ = hosts.append({'host': hostvars[host].private_ip, 'port': 9200}) -%}
+      {%- endfor -%}
+      {{ hosts }}
+    indexer_cluster_nodes: "{{ wazuh_cluster_indexers | map('extract', hostvars, 'private_ip') | list }}"
+    wazuh_manager_master_address: "{{ hostvars[wazuh_cluster_master].private_ip }}"
+    manager_node_name: "{{ wazuh_cluster_node_names[inventory_hostname] }}"
+    dashboard_node_name: "{{ wazuh_cluster_node_names[inventory_hostname] }}"
+  tasks:
+    - name: Inventory | Check the cluster nodes
+      run_once: true
+      ansible.builtin.assert:
+        that:
+          - wazuh_cluster_indexers | length > 0
+          - wazuh_cluster_managers | length > 0
+          - wazuh_cluster_dashboards | length > 0
+          - wazuh_cluster_nodes | unique | length == wazuh_cluster_nodes | length
+          - wazuh_cluster_groups | bool or wazuh_cluster_master == 'manager'
+        fail_msg: >-
+          {{ 'The inventory needs the groups indexers, managers and dashboards, each with at least one host,
+          and each host in only one of them: for two components on one machine, use two host names with
+          the same ansible_host. See inventory/cluster.ini.example.'
+          if wazuh_cluster_groups | bool else
+          'The inventory needs the groups indexers, managers and dashboards (see inventory/cluster.ini.example),
+          or, as before them, the group wi_cluster and the hosts manager, dashboard and, optionally, worker,
+          each host only once.' }}
+        quiet: true
+
+    - name: Inventory | Check that every node has private_ip and its own node name
+      run_once: true
+      ansible.builtin.assert:
+        that:
+          - wazuh_cluster_nodes_without_ip | length == 0
+          - wazuh_cluster_node_names.values() | unique | length == wazuh_cluster_node_names | length
+        fail_msg: >-
+          {{ ('Set private_ip, the address the nodes use between themselves, on: '
+              ~ wazuh_cluster_nodes_without_ip | join(', ') ~ '.')
+             if wazuh_cluster_nodes_without_ip | length > 0 else
+             ('Two nodes have the same node name; set a different wazuh_node_name on each of them. Node names: '
+              ~ wazuh_cluster_node_names.items() | map('join', ': ') | join(', ') ~ '.') }}
+        quiet: true
+      vars:
+        wazuh_cluster_nodes_without_ip: >-
+          {{ wazuh_cluster_nodes | reject('in', wazuh_cluster_nodes | map('extract', hostvars)
+             | selectattr('private_ip', 'defined') | map(attribute='inventory_hostname') | list) | list }}
+
 - name: Configure Wazuh Indexer cluster
-  hosts: wi_cluster
+  hosts: "{{ 'indexers' if ['indexers', 'managers', 'dashboards'] | intersect(groups.keys()) else 'wi_cluster' }}"
   roles:
     - role: wazuh-indexer
   become: true
-  vars:
-    # Own CA: place root-ca.pem and root-ca.key in deployment-config-files/wazuh-ca/ before the first run
-    instances: &instances
-      wi1:                                     # Must be same as inventory hostname
-        name: indexer
-        ip: "{{ hostvars.wi1.private_ip }}"
-        role: indexer
-      wi2:
-        name: indexer-2
-        ip: "{{ hostvars.wi2.private_ip }}"
-        role: indexer
-      wi3:
-        name: indexer-3
-        ip: "{{ hostvars.wi3.private_ip }}"
-        role: indexer
-      manager:
-        name: manager
-        ip: "{{ hostvars.manager.private_ip }}"
-        role: manager
-        node_type: master
-        # extra_ips: ["<manager-public-ip>"]  # optional, unique to this node
-      worker:
-        name: manager-2
-        ip: "{{ hostvars.worker.private_ip }}"
-        role: manager
-        node_type: worker
-        # extra_ips: ["<worker-public-ip>"]   # optional, unique to this node
-      dashboard:
-        name: dashboard
-        ip: "{{ hostvars.dashboard.private_ip }}"
-        role: dashboard
+  vars: *cluster
 
-- name: Configure Wazuh Manager
-  hosts: manager
+- name: Configure Wazuh Manager (master node)
+  hosts: "{{ 'managers[0]' if ['indexers', 'managers', 'dashboards'] | intersect(groups.keys()) else 'manager' }}"
   roles:
     - role: wazuh-manager
   become: true
   vars:
+    <<: *cluster
     node_type: "master"
-    manager_node_name: "manager"
-    instances: *instances
-    wazuh_indexer_hosts:
-      - host: "{{ hostvars.wi1.private_ip }}"
-        port: 9200
-      - host: "{{ hostvars.wi2.private_ip }}"
-        port: 9200
-      - host: "{{ hostvars.wi3.private_ip }}"
-        port: 9200
 
-- name: Configure Wazuh Worker
-  hosts: worker
+- name: Configure Wazuh Manager (worker nodes)
+  hosts: "{{ 'managers[1:]' if ['indexers', 'managers', 'dashboards'] | intersect(groups.keys()) else 'worker' }}"
   roles:
     - role: wazuh-manager
   become: true
   vars:
+    <<: *cluster
     node_type: "worker"
-    manager_node_name: "manager-2"
-    instances: *instances
-    wazuh_indexer_hosts:
-      - host: "{{ hostvars.wi1.private_ip }}"
-        port: 9200
-      - host: "{{ hostvars.wi2.private_ip }}"
-        port: 9200
-      - host: "{{ hostvars.wi3.private_ip }}"
-        port: 9200
 
 - name: Configure Wazuh Dashboard
-  hosts: dashboard
+  hosts: "{{ 'dashboards' if ['indexers', 'managers', 'dashboards'] | intersect(groups.keys()) else 'dashboard' }}"
   roles:
     - role: wazuh-dashboard
   become: true
-  vars:
-    dashboard_node_name: "dashboard"
-    wazuh_manager_master_address: "{{ hostvars.manager.private_ip }}"
-    indexer_cluster_nodes:
-      - "{{ hostvars.wi1.private_ip }}"
-      - "{{ hostvars.wi2.private_ip }}"
-      - "{{ hostvars.wi3.private_ip }}"
+  vars: *cluster
 
 - name: Summary
   ansible.builtin.import_playbook: summary.yml
   vars:
     wazuh_summary_components:
-      wazuh-indexer: wi_cluster
-      wazuh-manager: manager:worker
-      wazuh-dashboard: dashboard
+      wazuh-indexer: "{{ 'indexers' if ['indexers', 'managers', 'dashboards'] | intersect(groups.keys()) else 'wi_cluster' }}"
+      wazuh-manager: >-
+        {{ 'managers' if ['indexers', 'managers', 'dashboards'] | intersect(groups.keys()) else 'manager:worker' }}
+      wazuh-dashboard: >-
+        {{ 'dashboards' if ['indexers', 'managers', 'dashboards'] | intersect(groups.keys()) else 'dashboard' }}
