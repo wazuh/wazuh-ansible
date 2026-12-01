@@ -47,6 +47,8 @@ For a distributed deployment, `wazuh-distributed.yml` builds the cluster from th
 - `managers`: the Wazuh Manager nodes. The first host is the master node, the others are workers.
 - `dashboards`: the Wazuh Dashboard node.
 
+To run two components on one machine, such as a Wazuh indexer node and a Wazuh manager node, give it one host name in each group, with the same `ansible_host` and `private_ip`.
+
 Host names are free, and each group takes any number of hosts. Each node is named after its inventory host name; set `wazuh_node_name` on a host to name its node otherwise. The node name goes into its certificates and, on a Wazuh manager, into the cluster configuration.
 
 The `private_ip` of the master node is the address the workers use to reach it on the cluster port (`1516`), and the master binds that port to it. Use its address on the network between the manager nodes. See [Cluster bind address](../roles/wazuh-manager.md#cluster-bind-address).
@@ -139,7 +141,7 @@ The Wazuh Agent deployment playbook is designed to install and configure the Waz
 The playbook `wazuh-agent.yml` includes:
 
 - **Package URLs Role**: Manages package sources for agent installation. It runs first, in its own play, and downloads the package URL file once per run, on the control node. That play is on the `agents` hosts, so it also runs with `--limit`.
-- **Enrollment token**: When `wazuh_enrollment_token` is not set, a play creates one on the Wazuh manager of the inventory (the `aio` host, or the `manager` host), delegated from the `agents` hosts, so it also runs with `--limit`. See [Enrollment (token-based)](../roles/wazuh-agent.md#enrollment-token-based).
+- **Enrollment token**: When `wazuh_enrollment_token` is not set, a play creates one on the Wazuh manager of the inventory (the `aio` host, the first host of `managers`, or the `manager` host), delegated from the `agents` hosts, so it also runs with `--limit`. See [Enrollment (token-based)](../roles/wazuh-agent.md#enrollment-token-based).
 - **Wazuh Agent Role**: Installs and configures the Wazuh agent on each host and enrolls to the Wazuh Manager node. Its play uses the `free` strategy: each agent goes through the role at its own pace.
 - **Summary** (`summary.yml`): Ends the run with the state of the Wazuh agent on each host of the run, and flags an agent that runs without being enrolled. See [Post-Deployment Steps](../deployment.md#post-deployment-steps).
 

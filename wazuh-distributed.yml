@@ -92,7 +92,8 @@
           - wazuh_cluster_groups | bool or wazuh_cluster_master == 'manager'
         fail_msg: >-
           {{ 'The inventory needs the groups indexers, managers and dashboards, each with at least one host,
-          and each host in only one of them. See inventory/cluster.ini.example.'
+          and each host in only one of them: for two components on one machine, use two host names with
+          the same ansible_host. See inventory/cluster.ini.example.'
           if wazuh_cluster_groups | bool else
           'The inventory needs the groups indexers, managers and dashboards (see inventory/cluster.ini.example),
           or, as before them, the group wi_cluster and the hosts manager, dashboard and, optionally, worker,

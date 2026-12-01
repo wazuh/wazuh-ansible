@@ -323,7 +323,7 @@ wazuh_indexer_hosts:
 ---
 
 **Variable:** `wazuh_manager_ips`  
-**Description:** Optional list of additional IPv4/IPv6 addresses (public IP, EIP, NAT) added to the agent listener (`remoted.pem`) and Server API (`apid.pem`) certificates of the manager node. **Single-node deployments only**: the role fails if it is set in a multi-node cluster. For a cluster, set `extra_ips` on the entry of each manager node in `instances` instead.  
+**Description:** Optional list of additional IPv4/IPv6 addresses (public IP, EIP, NAT) added to the agent listener (`remoted.pem`) and Server API (`apid.pem`) certificates of the manager node. **Single-node deployments only**: the role fails if it is set in a multi-node cluster. For a cluster, set the `extra_ips` host variable on each manager node instead (see [Distributed deployment variables](#distributed-deployment-variables)).  
 **Default value:** `[]`
 
 ---
