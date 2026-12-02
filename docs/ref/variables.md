@@ -204,7 +204,7 @@ instances:
 ---
 
 **Variable:** `wazuh_indexer_security_init_force`  
-**Description:** When set to `true`, the run loads the security configuration files of the first indexer node of the play (`/etc/wazuh-indexer/opensearch-security/`) into the cluster again with `indexer-security-init.sh`, even if the cluster already has one. This replaces the internal users, roles, role mappings and passwords of the cluster with those of the files. By default, the configuration is loaded only on a new cluster: in a distributed deployment, when the cluster has no security index (`HEAD /.opendistro_security`, asked with the `admin` certificate); All-in-One, when the node does not report it loaded, and the run stops instead when the node was installed by an earlier run. After an All-in-One first run that stopped before the upload, run again with this variable set to `true`.  
+**Description:** When set to `true`, the run loads the security configuration files of the first indexer node of the play (`/etc/wazuh-indexer/wazuh-indexer-security/`) into the cluster again with `indexer-security-init.sh`, even if the cluster already has one. This replaces the internal users, roles, role mappings and passwords of the cluster with those of the files. By default, the configuration is loaded only on a new cluster: in a distributed deployment, when the cluster has no security index (`HEAD /.opendistro_security`, asked with the `admin` certificate); All-in-One, when the node does not report it loaded, and the run stops instead when the node was installed by an earlier run. After an All-in-One first run that stopped before the upload, run again with this variable set to `true`.  
 **Default value:** `false`
 
 ---
