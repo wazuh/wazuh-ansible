@@ -1,0 +1,25 @@
+# All-in-One deployment (wazuh-aio.yml). Copy this file to inventory.ini, in the folder of the clone, and fill
+# in the addresses. ansible.cfg reads inventory.ini, so the playbooks need no -i.
+#
+# ansible_host  the address Ansible connects to, and agents enroll through: a public IP or a DNS name.
+#               It is added to the Wazuh manager certificates.
+# private_ip    the address the components use between themselves. Same as ansible_host on a local network.
+
+[aio]
+wazuh-aio ansible_host=<PUBLIC_IP_OR_DNS> private_ip=<PRIVATE_IP>
+
+# Optional: the endpoints to install the Wazuh agent on (wazuh-agent.yml).
+[agents]
+# agent1 ansible_host=<AGENT1_IP>
+# For a Windows endpoint, see "Windows agents" in inventory/cluster.ini.example.
+
+[wazuh:children]
+aio
+agents
+
+# Applies only to the hosts of this inventory.
+[wazuh:vars]
+ansible_user=<USERNAME>
+ansible_ssh_private_key_file=<PATH_TO_PRIVATE_KEY_FILE>
+# Accept the host key of a new host, and refuse a host whose key changed.
+ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new'
