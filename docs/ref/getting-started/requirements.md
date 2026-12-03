@@ -22,7 +22,7 @@ Here is a detailed outline of the requirements needed to implement Wazuh using w
   ansible-galaxy install -r requirements.yml
   ```
 
-- **Inventory Configuration**: Create an `inventory.ini` file to list your target hosts.
+- **Inventory Configuration**: Create an `inventory.ini` file, in the folder of the clone, to list your target hosts: copy `inventory/aio.ini.example` or `inventory/cluster.ini.example` and fill in the addresses. The `ansible.cfg` of the repository reads it, so `-i inventory.ini` is optional when the commands run from that folder.
   - Ensure target nodes are accessible via SSH and have Python installed.
   - Administrative (root) privileges are required on the target nodes to install and configure Wazuh components.
   - Verify connectivity (optional):

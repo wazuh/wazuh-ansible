@@ -58,6 +58,24 @@ These variables are defined in `roles/vars/main.yml` and are automatically loade
 
 ---
 
+## Distributed deployment variables
+
+`wazuh-distributed.yml` builds the cluster from the inventory: the groups `indexers`, `managers` (the first host is the master node) and `dashboards`, or, in an inventory without them, the group `wi_cluster` and the hosts `manager`, `worker` and `dashboard`. It sets `instances`, `wazuh_indexer_hosts`, `indexer_cluster_nodes`, `wazuh_manager_master_address`, `wazuh_cluster_master`, `manager_node_name` and `dashboard_node_name` from them. See [Inventory file for Distributed deployment](configuration/configuration-files.md#inventory-file-for-distributed-deployment).
+
+---
+
+**Variable:** `wazuh_node_name`  
+**Description:** Inventory host variable. Name of the node of this host: it goes into its certificates and, on a Wazuh manager, into the cluster configuration. Each node needs a different name. Do not change it on an existing deployment.  
+**Default value:** unset: the inventory host name, or, in an inventory without the groups, the name the node had before them (`indexer`, `indexer-<n>` for the host `wi<n>`, `manager`, `manager-2` for the host `worker`, `dashboard`).
+
+---
+
+**Variable:** `extra_ips`  
+**Description:** Inventory host variable of a Wazuh manager node of a cluster. Additional IPv4/IPv6 addresses (public IP, EIP, NAT) unique to that node, added to its agent listener (`remoted.pem`) and Server API (`apid.pem`) certificates. See [Certificate names](roles/wazuh-manager.md#certificate-names).  
+**Default value:** `[]`
+
+---
+
 ## package-urls
 
 These variables are defined in `roles/package-urls/defaults/main.yml` and control where the artifact URL definitions file is fetched from, and how the signature of the downloaded packages is checked.
@@ -167,7 +185,7 @@ These variables are defined in `roles/wazuh-indexer/defaults/main.yml`.
 ---
 
 **Variable:** `instances`  
-**Description:** A mapping that defines the nodes of the deployment, keyed by inventory host name. Each entry specifies the node `name`, its `ip` address, and its `role` (`aio`, `indexer`, `manager`, `dashboard`); manager entries also take `node_type` (`master` or `worker`) and an optional `extra_ips` list of additional IPv4/IPv6 addresses (public IP, EIP, NAT) unique to that node. The `wazuh-indexer` role uses the indexer entries to configure the cluster, and the `wazuh-manager` role uses the entry of each manager node for the names of its certificates (see [Certificate names](roles/wazuh-manager.md#certificate-names)). `wazuh-distributed.yml` gives the manager plays the same `instances` as the indexer play.  
+**Description:** A mapping that defines the nodes of the deployment, keyed by inventory host name. Each entry specifies the node `name`, its `ip` address, and its `role` (`aio`, `indexer`, `manager`, `dashboard`); manager entries also take `node_type` (`master` or `worker`) and an optional `extra_ips` list of additional IPv4/IPv6 addresses (public IP, EIP, NAT) unique to that node. The `wazuh-indexer` role uses the indexer entries to configure the cluster, and the `wazuh-manager` role uses the entry of each manager node for the names of its certificates (see [Certificate names](roles/wazuh-manager.md#certificate-names)). `wazuh-distributed.yml` builds it from the inventory (the `indexers`, `managers` and `dashboards` groups, or `wi_cluster` and the hosts `manager`, `worker` and `dashboard`) and gives every play the same `instances`; see [Distributed deployment variables](#distributed-deployment-variables).  
 **Default value:**  
 ```yaml
 instances:
@@ -186,7 +204,7 @@ instances:
 ---
 
 **Variable:** `wazuh_indexer_security_init_force`  
-**Description:** When set to `true`, the run loads the security configuration files of the first indexer node of the play (`/etc/wazuh-indexer/opensearch-security/`) into the cluster again with `indexer-security-init.sh`, even if the cluster already has one. This replaces the internal users, roles, role mappings and passwords of the cluster with those of the files. By default, the configuration is loaded only on a new cluster: in a distributed deployment, when the cluster has no security index (`HEAD /.opendistro_security`, asked with the `admin` certificate); All-in-One, when the node does not report it loaded, and the run stops instead when the node was installed by an earlier run. After an All-in-One first run that stopped before the upload, run again with this variable set to `true`.  
+**Description:** When set to `true`, the run loads the security configuration files of the first indexer node of the play (`/etc/wazuh-indexer/wazuh-indexer-security/`) into the cluster again with `indexer-security-init.sh`, even if the cluster already has one. This replaces the internal users, roles, role mappings and passwords of the cluster with those of the files. By default, the configuration is loaded only on a new cluster: in a distributed deployment, when the cluster has no security index (`HEAD /.opendistro_security`, asked with the `admin` certificate); All-in-One, when the node does not report it loaded, and the run stops instead when the node was installed by an earlier run. After an All-in-One first run that stopped before the upload, run again with this variable set to `true`.  
 **Default value:** `false`
 
 ---
@@ -221,6 +239,24 @@ instances:
 
 ---
 
+**Variable:** `wazuh_indexer_setup_config`  
+**Description:** Content of `/etc/wazuh-indexer/wazuh-indexer-setup/setup.yml`, the file where the setup plugin of the Wazuh Indexer reads the settings of the index templates it creates and the switch of each ISM policy. The role writes it on every indexer node, replacing the packaged file as a whole, before the first start of the service. When empty (the default), the packaged file is left as it is. See [Setup configuration](roles/wazuh-indexer.md#setup-configuration).  
+**Default value:** `""`
+
+```yaml
+wazuh_indexer_setup_config: |
+  templates.streams.events.settings.index.number_of_shards: 3
+  templates.streams.events.settings.index.auto_expand_replicas: "0-2"
+```
+
+---
+
+**Variable:** `wazuh_indexer_setup_policies`  
+**Description:** Default ISM policies to replace, as a mapping of the policy id to the content of its `<policy-id>.json` file (the `policy` object, written as YAML). The role writes each one in `/etc/wazuh-indexer/wazuh-indexer-setup/` on every indexer node. The plugin uses a file only when `setup.yml` sets `policies.<policy-id>.custom: true`. When empty (the default), the packaged files are left as they are. See [Setup configuration](roles/wazuh-indexer.md#setup-configuration).  
+**Default value:** `{}`
+
+---
+
 ## wazuh-manager
 
 These variables are defined in `roles/wazuh-manager/defaults/main.yml`.
@@ -240,13 +276,19 @@ These variables are defined in `roles/wazuh-manager/defaults/main.yml`.
 ---
 
 **Variable:** `manager_node_name`  
-**Description:** The logical name assigned to this manager node. Used in the manager configuration file to identify the node within the cluster.  
+**Description:** The logical name assigned to this manager node. Used in the manager configuration file to identify the node within the cluster. `wazuh-distributed.yml` sets it to the node name of each host (see `wazuh_node_name`).  
+**Default value:** `manager`
+
+---
+
+**Variable:** `wazuh_cluster_master`  
+**Description:** Inventory host name of the master node: a worker joins the cluster at its `private_ip`, and checks it reaches it on the cluster port (`1516`) before its health check. `wazuh-distributed.yml` sets it to the first host of `managers`, or to the host `manager`.  
 **Default value:** `manager`
 
 ---
 
 **Variable:** `wazuh_indexer_hosts`  
-**Description:** List of Wazuh Indexer hosts that this manager node will connect to. Each entry specifies a `host` address and the `port` to use for the connection.  
+**Description:** List of Wazuh Indexer hosts that this manager node will connect to. Each entry specifies a `host` address and the `port` to use for the connection. `wazuh-distributed.yml` sets it to the `private_ip` of each Wazuh Indexer node of the inventory, port `9200`.  
 **Default value:**  
 ```yaml
 wazuh_indexer_hosts:
@@ -281,7 +323,7 @@ wazuh_indexer_hosts:
 ---
 
 **Variable:** `wazuh_manager_ips`  
-**Description:** Optional list of additional IPv4/IPv6 addresses (public IP, EIP, NAT) added to the agent listener (`remoted.pem`) and Server API (`apid.pem`) certificates of the manager node. **Single-node deployments only**: the role fails if it is set in a multi-node cluster. For a cluster, set `extra_ips` on the entry of each manager node in `instances` instead.  
+**Description:** Optional list of additional IPv4/IPv6 addresses (public IP, EIP, NAT) added to the agent listener (`remoted.pem`) and Server API (`apid.pem`) certificates of the manager node. **Single-node deployments only**: the role fails if it is set in a multi-node cluster. For a cluster, set the `extra_ips` host variable on each manager node instead (see [Distributed deployment variables](#distributed-deployment-variables)).  
 **Default value:** `[]`
 
 ---
@@ -289,6 +331,18 @@ wazuh_indexer_hosts:
 **Variable:** `agent_san`  
 **Description:** Optional list of IP/DNS values (e.g. a load balancer, VIP or DNS name shared by a manager cluster, not owned by any single node) added to the agent listener certificate (`remoted.pem`) of every manager node, on top of the node's own names and addresses. In a multi-node cluster, agents enroll through one of these values: the master mints enrollment tokens only for addresses in its own certificate. A bare IPv4 address, or a value with a colon, is an IP entry; any other value a DNS entry. See [Certificate names](roles/wazuh-manager.md#certificate-names).  
 **Default value:** `[]`
+
+---
+
+**Variable:** `wazuh_manager_san_ansible_host`  
+**Description:** Add the address Ansible reaches the node at (`ansible_host`) to its agent listener (`remoted.pem`) and Server API (`apid.pem`) certificates, when the inventory sets it and it is not `localhost`, `127.0.0.1` or `::1`. It is usually the address agents and API clients use too, such as a public IP address or a DNS name, so tokens can be minted for it on the master without setting `wazuh_manager_ips` or `extra_ips`. Set it to `false` to leave it out. Only certificates issued after the change carry it: a re-run keeps the existing ones. See [Certificate names](roles/wazuh-manager.md#certificate-names).  
+**Default value:** `true`
+
+---
+
+**Variable:** `wazuh_manager_cluster_bind_addr`  
+**Description:** The `<bind_addr>` of `<cluster>` in `wazuh-manager.conf`, the address the master listens on for the cluster port (`1516`). Empty, the role chooses it: `127.0.0.1` All-in-One or with a single manager node, the `private_ip` of the master when it is an address of the host, or a name that resolves only to addresses of the host (`0.0.0.0` and a warning otherwise), and `0.0.0.0` on workers. Set it on the master when its `private_ip` is not an address of the host, such as a NAT address, to its address on the management network. The value is written as is, not checked. See [Cluster bind address](roles/wazuh-manager.md#cluster-bind-address).  
+**Default value:** `""`
 
 ---
 
@@ -305,19 +359,19 @@ These variables are defined in `roles/wazuh-dashboard/defaults/main.yml`.
 ---
 
 **Variable:** `dashboard_node_name`  
-**Description:** The logical name assigned to this dashboard node. Used to identify the node in configuration and certificate files.  
+**Description:** The logical name assigned to this dashboard node. Used to identify the node in configuration and certificate files. `wazuh-distributed.yml` sets it to the node name of the host (see `wazuh_node_name`).  
 **Default value:** `dashboard`
 
 ---
 
 **Variable:** `wazuh_manager_master_address`  
-**Description:** IP address or hostname of the Wazuh Manager master node. The dashboard uses this address to configure the Wazuh server URL in `opensearch_dashboards.yml`.  
+**Description:** IP address or hostname of the Wazuh Manager master node. The dashboard uses this address to configure the Wazuh server URL in `opensearch_dashboards.yml`. `wazuh-distributed.yml` sets it to the `private_ip` of the master node.  
 **Default value:** `{{ hostvars[inventory_hostname].private_ip }}`
 
 ---
 
 **Variable:** `indexer_cluster_nodes`  
-**Description:** List of IP addresses or hostnames of the Wazuh Indexer nodes. The dashboard uses this list to configure the `opensearch.hosts` entries in `opensearch_dashboards.yml`.  
+**Description:** List of IP addresses or hostnames of the Wazuh Indexer nodes. The dashboard uses this list to configure the `opensearch.hosts` entries in `opensearch_dashboards.yml`. `wazuh-distributed.yml` sets it to the `private_ip` of each Wazuh Indexer node of the inventory.  
 **Default value:**  
 ```yaml
 indexer_cluster_nodes:
@@ -363,8 +417,26 @@ These variables are defined in `roles/wazuh-agent/defaults/main.yml`.
 ---
 
 **Variable:** `wazuh_enrollment_token`  
-**Description:** Enrollment token for 5.x agents — Linux, Windows and macOS alike — maps to the `WAZUH_ENROLLMENT_TOKEN` install-time variable. The manager address always travels inside the token; the CA either travels with it too (a token minted with `--embed-ca`) or is fetched separately over `/cacerts` on the agent's first start and verified against the token's pin. Either way, no separate manager-address or CA variable exists in this role. Defined in `wazuh-agent.yml` (not in `defaults/main.yml`); this role does not mint tokens, the operator must provide one (for example via `wazuh-manager-authd --create-enrollment-token --address <address>`).  
-**Default value:** `<Your Wazuh Agent Enrollment Token>` (must be overridden)
+**Description:** Enrollment token for 5.x agents — Linux, Windows and macOS alike — maps to the `WAZUH_ENROLLMENT_TOKEN` install-time variable. The manager address always travels inside the token; the CA either travels with it too (a token minted with `--embed-ca`) or is fetched separately over `/cacerts` on the agent's first start and verified against the token's pin. Either way, no separate manager-address or CA variable exists in this role. Set it in the inventory, `group_vars` or with `-e`. Empty, `wazuh-agent.yml` mints one on the Wazuh manager of the inventory before installing the agents; the role alone does not mint tokens. See [Enrollment (token-based)](roles/wazuh-agent.md#enrollment-token-based).  
+**Default value:** `""`
+
+---
+
+**Variable:** `wazuh_enrollment_token_manager`  
+**Description:** Optional. Inventory host on which `wazuh-agent.yml` mints the enrollment token when `wazuh_enrollment_token` is not set: the master node, or the single manager. Unset, the first host of the `aio` group, else the first host of the `managers` group, else the `manager` host.  
+**Default value:** unset
+
+---
+
+**Variable:** `wazuh_enrollment_token_address`  
+**Description:** Optional. Address written into the enrollment token minted by `wazuh-agent.yml`, which the agents connect to. It must be named by the manager's agent listener certificate (`remoted.pem`), or the manager refuses the token. Unset, the first of the manager host's `agent_san`, `wazuh_manager_ips`, `ansible_host` (when `wazuh_manager_san_ansible_host` adds it to the certificates) and `private_ip`.  
+**Default value:** unset
+
+---
+
+**Variable:** `wazuh_enrollment_token_ttl`  
+**Description:** Optional. Lifetime of the enrollment token minted by `wazuh-agent.yml`, in the `wazuh-manager-authd --ttl` format (`30d`, `12h`, `45m`, `90s`). The token allows one enrollment for each agent host of the run.  
+**Default value:** `1d`
 
 ---
 
