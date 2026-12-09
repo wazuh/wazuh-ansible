@@ -294,5 +294,6 @@
     when: indexer_custom_user_check.status == 404
 
   when:
+    - indexer_custom_user | default('') is string
     - indexer_custom_user | default('') | trim | length > 0
     - inventory_hostname == ansible_play_hosts[0]

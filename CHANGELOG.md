@@ -13,7 +13,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- None
+- Skip the indexer custom user creation when `indexer_custom_user` is not a string ([#2473](https://github.com/wazuh/wazuh-ansible/issues/2473))
 
 ### Deleted
 
