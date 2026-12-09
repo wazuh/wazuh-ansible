@@ -13,7 +13,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- None
+- Add the journald localfile to the manager ossec.conf and skip the syslog files it covers ([#2474](https://github.com/wazuh/wazuh-ansible/issues/2474))
 
 ### Deleted
 

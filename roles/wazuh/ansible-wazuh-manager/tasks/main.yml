@@ -330,6 +330,16 @@
     - init
     - config
 
+- name: Check if journald is available
+  ansible.builtin.shell: command -v journalctl  # noqa: command-instead-of-shell  (command -v is a shell builtin)
+  register: wazuh_manager_journalctl
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags:
+    - init
+    - config
+
 - name: Configure ossec.conf
   template:
     src: var-ossec-etc-ossec-server.conf.j2
