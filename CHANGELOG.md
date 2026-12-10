@@ -13,6 +13,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Add the journald localfile to the manager ossec.conf and skip the syslog files it covers ([#2478](https://github.com/wazuh/wazuh-ansible/pull/2478))
 - Skip the indexer custom user creation when `indexer_custom_user` is not a string ([#2477](https://github.com/wazuh/wazuh-ansible/pull/2477))
 
 ### Deleted
