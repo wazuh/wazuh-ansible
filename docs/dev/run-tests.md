@@ -26,15 +26,3 @@ Example Output:
 
   This command will run Ansible Lint on the specified playbook files, ensuring that the playbooks and roles follow best practices, patterns, and conventions recommended by the Ansible community.
 ```
-
-## Enrollment token play tests
-
-`.github/tests/enrollment-token/run.sh` runs the "Create the enrollment token" play of `wazuh-agent.yml` with the `wazuh-manager-authd` command stubbed and every host on `ansible_connection=local`, so it needs neither Wazuh nor root. It checks that the play is skipped when `wazuh_enrollment_token` is set and the inventory has no manager, that it creates the token on the manager when it is not set, and that without a token and without a manager the run stops with the message that says what to set.
-
-```bash
-python3 -m venv /tmp/ansible-venv
-/tmp/ansible-venv/bin/pip install ansible-core
-.github/tests/enrollment-token/run.sh /tmp/ansible-venv/bin/ansible-playbook
-```
-
-The workflow `5_enrollment_token_test.yml` runs it on pull requests that change `wazuh-agent.yml`, with ansible-core 2.15, 2.17, 2.18 and the latest release.
