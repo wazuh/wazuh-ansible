@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Regression test for the "Create the enrollment token" play of wazuh-agent.yml (issue #2479).
+#
+# It takes the real play out of wazuh-agent.yml, replaces the wazuh-manager-authd command with a stub and the
+# remote manager with ansible_connection=local, and runs it against four inventories:
+#
+#   1. wazuh_enrollment_token set, no manager      -> the play is skipped and the run goes on
+#   2. wazuh_enrollment_token set in the inventory -> same, with the token coming from group vars
+#   3. no token, with a manager                    -> the token is created on the manager and used
+#   4. no token, no manager                        -> the run fails with the "no Wazuh manager" message
+#
+# No Wazuh and no root are needed. Usage: run.sh [path to ansible-playbook] [output directory]
+set -u
+
+ANSIBLE_PLAYBOOK="${1:-ansible-playbook}"
+SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
+REPO_ROOT="$(realpath "$SCRIPT_DIR/../../..")"
+WORK_DIR="${2:-$(mktemp -d)}"
+mkdir -p "$WORK_DIR"
+# An empty configuration file, so that no ansible.cfg of the caller applies.
+: > "$WORK_DIR/ansible.cfg"
+export ANSIBLE_CONFIG="$WORK_DIR/ansible.cfg"
+
+BIN_DIR="$(dirname "$(command -v "$ANSIBLE_PLAYBOOK")")"
+if [ -x "$BIN_DIR/python" ]; then
+  PYTHON="$BIN_DIR/python"
+else
+  PYTHON="python3"
+fi
+
+export ANSIBLE_NOCOLOR=1
+export ANSIBLE_FORCE_COLOR=0
+export PYTHONWARNINGS=ignore
+export ANSIBLE_LOCALHOST_WARNING=False
+export ANSIBLE_INVENTORY_UNPARSED_WARNING=False
+
+# A stand-in for wazuh-manager-authd: the token goes to stdout, the details to stderr, as the real one does.
+STUB="$WORK_DIR/authd-stub.sh"
+cat > "$STUB" <<'EOF'
+#!/usr/bin/env bash
+touch "$(dirname "$0")/authd-stub.called"
+echo "id: example-token-id" >&2
+echo "expires: 2099-01-01T00:00:00Z" >&2
+echo "EXAMPLE_MINTED_TOKEN"
+EOF
+chmod +x "$STUB"
+
+# Extract the play from wazuh-agent.yml, so the test follows the file and not a copy of it.
+PLAYBOOK="$WORK_DIR/token-play.yml"
+"$PYTHON" -I - "$REPO_ROOT/wazuh-agent.yml" "$STUB" "$PLAYBOOK" <<'EOF'
+import sys
+import yaml
+
+source, stub, target = sys.argv[1:4]
+with open(source) as handle:
+    plays = yaml.safe_load(handle)
+play = [p for p in plays if p.get("name") == "Create the enrollment token"][0]
+
+def stub_command(tasks):
+    for task in tasks:
+        if "block" in task:
+            stub_command(task["block"])
+        command = task.get("ansible.builtin.command")
+        if command:
+            command["argv"][0] = stub
+            task.pop("become", None)
+
+stub_command(play["tasks"])
+
+# What the "Deploy Wazuh agent(s)" play of wazuh-agent.yml receives.
+deploy = {
+    "name": "Deploy",
+    "hosts": "agents",
+    "gather_facts": False,
+    "tasks": [{
+        "name": "Show the token the agents get",
+        "ansible.builtin.debug": {"msg": "token={{ wazuh_enrollment_token | default('UNSET') }}"},
+    }],
+}
+with open(target, "w") as handle:
+    yaml.safe_dump([play, deploy], handle, width=10000)
+EOF
+if [ -s "$PLAYBOOK" ]; then
+  echo "play extracted from wazuh-agent.yml"
+else
+  echo "FAIL: could not extract the play from wazuh-agent.yml"
+  exit 1
+fi
+
+write_inventory() {
+  # $1 = file, $2 = with manager (yes|no), $3 = token in the inventory (yes|no)
+  {
+    echo "[agents]"
+    echo "agent1 ansible_connection=local"
+    echo "agent2 ansible_connection=local"
+    if [ "$2" = "yes" ]; then
+      echo "[managers]"
+      echo "manager1 ansible_connection=local"
+    fi
+    if [ "$3" = "yes" ]; then
+      echo "[agents:vars]"
+      echo "wazuh_enrollment_token=EXAMPLE_INVENTORY_TOKEN"
+    fi
+  } > "$1"
+}
+
+FAILURES=0
+
+run_case() {
+  # $1 = name, $2 = manager, $3 = token in the inventory, $4 = extra vars, $5 = expected exit (zero|nonzero)
+  local name="$1" manager="$2" invtoken="$3" extra="$4" expect="$5"
+  local inventory="$WORK_DIR/$name.ini" log="$WORK_DIR/$name.log" rc
+  rm -f "$WORK_DIR/authd-stub.called"
+  write_inventory "$inventory" "$manager" "$invtoken"
+  # shellcheck disable=SC2086
+  "$ANSIBLE_PLAYBOOK" -i "$inventory" "$PLAYBOOK" $extra > "$log" 2>&1
+  rc=$?
+  echo "--- $name: ansible-playbook exit code $rc (expected $expect)"
+  CASE_LOG="$log"
+  CASE_RC="$rc"
+  if [ "$expect" = "zero" ]; then
+    if [ "$rc" -eq 0 ]; then check "the run succeeds" ok; else check "the run succeeds" no; fi
+  else
+    if [ "$rc" -eq 0 ]; then check "the run fails" no; else check "the run fails" ok; fi
+  fi
+}
+
+check() {
+  if [ "$2" = "ok" ]; then
+    echo "    PASS: $1"
+  else
+    echo "    FAIL: $1"
+    FAILURES=$((FAILURES + 1))
+  fi
+}
+
+contains() {
+  # $1 = description, $2 = fixed text expected in the log
+  if grep -qF -- "$2" "$CASE_LOG"; then check "$1" ok; else check "$1" no; fi
+}
+
+lacks() {
+  if grep -qF -- "$2" "$CASE_LOG"; then check "$1" no; else check "$1" ok; fi
+}
+
+stub_ran() {
+  # $1 = yes|no: whether the authd stub was expected to run
+  local ran=no
+  if [ -e "$WORK_DIR/authd-stub.called" ]; then ran=yes; fi
+  if [ "$ran" = "$1" ]; then check "the authd command ran: $ran" ok; else check "the authd command ran: $ran, expected $1" no; fi
+}
+
+echo "ansible-playbook: $("$ANSIBLE_PLAYBOOK" --version 2>/dev/null | head -1)"
+
+# 1. Token with -e, no manager: before the fix, "Empty hostname produced from delegate_to".
+run_case token-set-no-manager no no "-e wazuh_enrollment_token=EXAMPLE_TOKEN" zero
+contains "the agents get the given token" "token=EXAMPLE_TOKEN"
+lacks "no task failed" "FAILED"
+stub_ran no
+
+# 2. Token from the inventory, no manager.
+run_case token-in-inventory-no-manager no yes "" zero
+contains "the agents get the inventory token" "token=EXAMPLE_INVENTORY_TOKEN"
+lacks "no task failed" "FAILED"
+
+# 3. No token, with a manager: the token is created as before.
+run_case no-token-with-manager yes no "" zero
+contains "the token is reported" "Created an enrollment token on manager1"
+contains "the agents get the new token" "token=EXAMPLE_MINTED_TOKEN"
+stub_ran yes
+
+# 3b. Token set and a manager in the inventory: the token wins, nothing is created.
+run_case token-set-with-manager yes no "-e wazuh_enrollment_token=EXAMPLE_TOKEN" zero
+contains "the agents get the given token" "token=EXAMPLE_TOKEN"
+stub_ran no
+
+# 4. No token, no manager: the run must stop with the message that says what to set.
+run_case no-token-no-manager no no "" nonzero
+contains "the message names the missing manager" "the inventory has no Wazuh manager to create one on"
+contains "the message says what to set" "set wazuh_enrollment_token"
+lacks "the Deploy play did not run" "token=UNSET"
+
+echo
+if [ "$FAILURES" -eq 0 ]; then
+  echo "RESULT: all checks passed (logs in $WORK_DIR)"
+  exit 0
+fi
+echo "RESULT: $FAILURES check(s) failed (logs in $WORK_DIR)"
+exit 1
