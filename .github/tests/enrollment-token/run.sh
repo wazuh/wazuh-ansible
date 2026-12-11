@@ -11,6 +11,10 @@
 #   5. all-in-one (group aio) and distributed (group managers with a master and a worker), each with and
 #      without a token: with a token the play is skipped; without one, the token is created on the aio host,
 #      on the master (the first of managers) or, with wazuh_enrollment_token_manager, on the host that says
+#   6. --limit on one agent: the token is created on a manager outside the limit, and a token with no manager
+#      still skips the play
+#   7. agents of two kinds (agents plus a windows group, as in the mixed Linux and Windows run of #2460), with
+#      a token and no manager: run_once with more than one kind of agent
 #
 # No Wazuh and no root are needed. Usage: run.sh [path to ansible-playbook] [output directory]
 set -u
@@ -91,12 +95,19 @@ else
 fi
 
 write_inventory() {
-  # $1 = file, $2 = manager layout (no|yes|aio|dist), $3 = token in the inventory (yes|no)
+  # $1 = file, $2 = manager layout (no|yes|aio|dist|mixed), $3 = token in the inventory (yes|no)
   {
     echo "[agents]"
     echo "agent1 ansible_connection=local"
     echo "agent2 ansible_connection=local"
     case "$2" in
+      mixed)
+        # Agents of two kinds, as in a Linux and Windows run (#2460): three agent hosts, no manager.
+        echo "[windows]"
+        echo "agent3 ansible_connection=local"
+        echo "[agents:children]"
+        echo "windows"
+        ;;
       yes)
         echo "[managers]"
         echo "manager1 ansible_connection=local"
@@ -125,7 +136,7 @@ write_inventory() {
 FAILURES=0
 
 run_case() {
-  # $1 = name, $2 = manager layout (no|yes|aio|dist), $3 = token in the inventory, $4 = extra vars, $5 = expected exit (zero|nonzero)
+  # $1 = name, $2 = manager layout (no|yes|aio|dist|mixed), $3 = token in the inventory, $4 = extra vars, $5 = expected exit (zero|nonzero)
   local name="$1" manager="$2" invtoken="$3" extra="$4" expect="$5"
   local inventory="$WORK_DIR/$name.ini" log="$WORK_DIR/$name.log" rc
   rm -f "$WORK_DIR/authd-stub.called"
@@ -159,6 +170,15 @@ contains() {
 
 lacks() {
   if grep -qF -- "$2" "$CASE_LOG"; then check "$1" no; else check "$1" ok; fi
+}
+
+host_gets() {
+  # $1 = host, $2 = token the Deploy play shows for it
+  if grep -A1 -F -- "ok: [$1] =>" "$CASE_LOG" | grep -qF -- "token=$2"; then
+    check "$1 gets the token $2" ok
+  else
+    check "$1 gets the token $2" no
+  fi
 }
 
 stub_ran() {
@@ -226,6 +246,27 @@ stub_ran yes
 
 run_case dist-token-and-manager-var "dist" no "-e wazuh_enrollment_token=EXAMPLE_TOKEN -e wazuh_enrollment_token_manager=worker1" zero
 contains "the agents get the given token" "token=EXAMPLE_TOKEN"
+stub_ran no
+
+# 6. --limit on an agent. The manager is outside the limit and still creates the token (delegate_to).
+run_case limit-no-token-with-manager yes no "--limit agent1" zero
+contains "the token is created on the manager outside the limit" "Created an enrollment token on manager1 for manager1, for 1 agent(s)"
+host_gets agent1 EXAMPLE_MINTED_TOKEN
+lacks "the other agent is left out" "agent2"
+stub_ran yes
+
+run_case limit-token-no-manager no no "--limit agent1 -e wazuh_enrollment_token=EXAMPLE_TOKEN" zero
+host_gets agent1 EXAMPLE_TOKEN
+lacks "no task failed" "FAILED"
+lacks "the other agent is left out" "agent2"
+stub_ran no
+
+# 7. Agents of two kinds and a token, no manager: every agent gets the token and nothing fails.
+run_case mixed-agents-token-no-manager mixed no "-e wazuh_enrollment_token=EXAMPLE_TOKEN" zero
+lacks "no task failed" "FAILED"
+host_gets agent1 EXAMPLE_TOKEN
+host_gets agent2 EXAMPLE_TOKEN
+host_gets agent3 EXAMPLE_TOKEN
 stub_ran no
 
 echo
