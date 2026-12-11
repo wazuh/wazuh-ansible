@@ -8,6 +8,9 @@
 #   2. wazuh_enrollment_token set in the inventory -> same, with the token coming from group vars
 #   3. no token, with a manager                    -> the token is created on the manager and used
 #   4. no token, no manager                        -> the run fails with the "no Wazuh manager" message
+#   5. all-in-one (group aio) and distributed (group managers with a master and a worker), each with and
+#      without a token: with a token the play is skipped; without one, the token is created on the aio host,
+#      on the master (the first of managers) or, with wazuh_enrollment_token_manager, on the host that says
 #
 # No Wazuh and no root are needed. Usage: run.sh [path to ansible-playbook] [output directory]
 set -u
@@ -88,15 +91,30 @@ else
 fi
 
 write_inventory() {
-  # $1 = file, $2 = with manager (yes|no), $3 = token in the inventory (yes|no)
+  # $1 = file, $2 = manager layout (no|yes|aio|dist), $3 = token in the inventory (yes|no)
   {
     echo "[agents]"
     echo "agent1 ansible_connection=local"
     echo "agent2 ansible_connection=local"
-    if [ "$2" = "yes" ]; then
-      echo "[managers]"
-      echo "manager1 ansible_connection=local"
-    fi
+    case "$2" in
+      yes)
+        echo "[managers]"
+        echo "manager1 ansible_connection=local"
+        ;;
+      aio)
+        # All-in-one: one host in the aio group.
+        echo "[aio]"
+        echo "aio1 ansible_connection=local"
+        ;;
+      dist)
+        # Distributed: the master is the first host of managers.
+        echo "[indexers]"
+        echo "indexer1 ansible_connection=local"
+        echo "[managers]"
+        echo "master1 ansible_connection=local"
+        echo "worker1 ansible_connection=local"
+        ;;
+    esac
     if [ "$3" = "yes" ]; then
       echo "[agents:vars]"
       echo "wazuh_enrollment_token=EXAMPLE_INVENTORY_TOKEN"
@@ -107,7 +125,7 @@ write_inventory() {
 FAILURES=0
 
 run_case() {
-  # $1 = name, $2 = manager, $3 = token in the inventory, $4 = extra vars, $5 = expected exit (zero|nonzero)
+  # $1 = name, $2 = manager layout (no|yes|aio|dist), $3 = token in the inventory, $4 = extra vars, $5 = expected exit (zero|nonzero)
   local name="$1" manager="$2" invtoken="$3" extra="$4" expect="$5"
   local inventory="$WORK_DIR/$name.ini" log="$WORK_DIR/$name.log" rc
   rm -f "$WORK_DIR/authd-stub.called"
@@ -179,6 +197,36 @@ run_case no-token-no-manager no no "" nonzero
 contains "the message names the missing manager" "the inventory has no Wazuh manager to create one on"
 contains "the message says what to set" "set wazuh_enrollment_token"
 lacks "the Deploy play did not run" "token=UNSET"
+
+# 5. All-in-one and distributed inventories. Before the fix, a manager in the inventory never failed.
+run_case aio-token "aio" no "-e wazuh_enrollment_token=EXAMPLE_TOKEN" zero
+contains "the agents get the given token" "token=EXAMPLE_TOKEN"
+lacks "no task failed" "FAILED"
+stub_ran no
+
+run_case aio-no-token "aio" no "" zero
+contains "the token is created on the aio host" "Created an enrollment token on aio1"
+contains "the agents get the new token" "token=EXAMPLE_MINTED_TOKEN"
+stub_ran yes
+
+run_case dist-token "dist" no "-e wazuh_enrollment_token=EXAMPLE_TOKEN" zero
+contains "the agents get the given token" "token=EXAMPLE_TOKEN"
+lacks "no task failed" "FAILED"
+stub_ran no
+
+run_case dist-no-token "dist" no "" zero
+contains "the token is created on the master" "Created an enrollment token on master1"
+lacks "the token is not created on the worker" "enrollment token on worker1"
+contains "the agents get the new token" "token=EXAMPLE_MINTED_TOKEN"
+stub_ran yes
+
+run_case dist-no-token-worker "dist" no "-e wazuh_enrollment_token_manager=worker1" zero
+contains "the token is created on the host wazuh_enrollment_token_manager names" "Created an enrollment token on worker1"
+stub_ran yes
+
+run_case dist-token-and-manager-var "dist" no "-e wazuh_enrollment_token=EXAMPLE_TOKEN -e wazuh_enrollment_token_manager=worker1" zero
+contains "the agents get the given token" "token=EXAMPLE_TOKEN"
+stub_ran no
 
 echo
 if [ "$FAILURES" -eq 0 ]; then
