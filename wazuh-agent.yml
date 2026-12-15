@@ -65,7 +65,11 @@
               - "{{ ansible_play_hosts_all | length }}"
               - --description
               - wazuh-ansible wazuh-agent.yml
-          delegate_to: "{{ wazuh_token_manager }}"
+          # Ansible renders delegate_to before it evaluates the when of the block. Without a manager in the
+          # inventory, wazuh_token_manager is empty, and an empty delegate_to fails the task even when
+          # wazuh_enrollment_token is set and the block is skipped. The fallback is never used to run the
+          # command: with no token and no manager, the assert above stops the play first.
+          delegate_to: "{{ wazuh_token_manager or inventory_hostname }}"
           become: true
           register: wazuh_token_output
           changed_when: wazuh_token_output.rc | default(1) == 0
