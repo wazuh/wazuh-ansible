@@ -69,7 +69,7 @@ flowchart TD
 | Input | Required | Default | Description |
 |---|---|---|---|
 | `pr_head_ref` | Yes | — | Branch of `wazuh-ansible` to test |
-| `automation_reference` | No | `5.0.1` | Branch of `wazuh-automation` to use |
+| `automation_reference` | No | `5.1.0` | Branch of `wazuh-automation` to use |
 | `deployment_type` | Yes | — | `aio`, `distributed`, or `both` |
 | `os_list` | No | `["amazon-2023-amd64","ubuntu-26-arm64","ubuntu-24-amd64","redhat-10-arm64"]` | JSON array of target OS identifiers |
 | `environment` | No | `development` | `development`, `prerelease`, or `production` — controls package URL source |
@@ -86,7 +86,7 @@ flowchart TD
 | `environment` | Fixed: `development` |
 | `commit_list` | Fixed: `["latest","latest","latest","latest","latest"]` |
 | `skip_signature_check` | Fixed: `false` |
-| `automation_reference` | Base branch of the PR (`github.base_ref`), for example `5.0.1` |
+| `automation_reference` | Base branch of the PR (`github.base_ref`), for example `5.1.0` |
 
 ---
 
