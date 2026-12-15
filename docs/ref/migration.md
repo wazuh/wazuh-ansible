@@ -2,7 +2,7 @@
 
 A Wazuh 4.x deployment cannot be upgraded in place to 5.0. The 5.0 components use other paths (`/var/wazuh-manager` and `/etc/wazuh-manager` instead of `/var/ossec`), other system users, a new configuration format and a new agent protocol, and the 5.0 packages refuse to install over a 4.x Wazuh Indexer or Wazuh Manager. These playbooks deploy 5.0 only ([Compatibility](introduction/compatibility.md)).
 
-A 4.x deployment is migrated instead: 5.0 is deployed with these playbooks, and the agent identity is carried across with the Wazuh manager migration tool, `wazuh-migrate-identity.py`. It keeps the agent ids, names and keys, the group membership and the group folders and, optionally, the Wazuh server API users and the enrollment password, so the 4.x agents reconnect without enrolling again. The Wazuh manager guide [Migrating a Wazuh manager from 4.x to 5.0](https://github.com/wazuh/wazuh/blob/v5.0.0/docs/guide/migration/manager-4x-to-5x.md) covers everything else: the configuration, the rules and decoders, upgrading the agents and retiring the legacy channel. This page is the Ansible part of it.
+A 4.x deployment is migrated instead: 5.0 is deployed with these playbooks, and the agent identity is carried across with the Wazuh manager migration tool, `wazuh-migrate-identity.py`. It keeps the agent ids, names and keys, the group membership and the group folders and, optionally, the Wazuh server API users and the enrollment password, so the 4.x agents reconnect without enrolling again. The Wazuh manager guide [Migrating a Wazuh manager from 4.x to 5.0](https://github.com/wazuh/wazuh/blob/5.0.1/docs/guide/migration/manager-4x-to-5x.md) covers everything else: the configuration, the rules and decoders, upgrading the agents and retiring the legacy channel. This page is the Ansible part of it.
 
 There are two paths:
 
@@ -13,11 +13,11 @@ There are two paths:
 
 - **Operating system.** The hosts that run 5.0 must run an operating system supported by Wazuh 5.0. For the same hosts path, check it before removing 4.x.
 - **Manager address.** Every 4.x agent connects to the address in its `<client><server><address>`. Either give the 5.0 Wazuh Manager that address, or edit it on every agent after the import.
-- **Control node.** Run the 5.0 playbooks from a new clone of the `v5.0.0` tag, not from the directory of the 4.x playbooks. The 4.x playbooks keep their certificates in `playbooks/indexer/certificates/`, and the 5.0 playbooks keep the credentials of each deployment in `deployment-credentials/` and `deployment-config-files/` next to the playbook. Use one clone per deployment.
+- **Control node.** Run the 5.0 playbooks from a new clone of the `v5.0.1` tag, not from the directory of the 4.x playbooks. The 4.x playbooks keep their certificates in `playbooks/indexer/certificates/`, and the 5.0 playbooks keep the credentials of each deployment in `deployment-credentials/` and `deployment-config-files/` next to the playbook. Use one clone per deployment.
 - **Migration tool.** Download it on the 4.x Wazuh Manager host and, later, on the 5.0 Wazuh Manager host (the master node in a distributed deployment):
 
   ```bash
-  sudo curl -fsSLo /root/wazuh-migrate-identity.py https://raw.githubusercontent.com/wazuh/wazuh/v5.0.0/tools/migration/wazuh-migrate-identity.py
+  sudo curl -fsSLo /root/wazuh-migrate-identity.py https://raw.githubusercontent.com/wazuh/wazuh/5.0.1/tools/migration/wazuh-migrate-identity.py
   ```
 
   It uses only the Python standard library. On the 4.x host, run it with the system `python3`. On the 5.0 host, run it with the Python bundled with the Wazuh Manager, `/var/wazuh-manager/framework/python/bin/python3`, as root.
@@ -126,7 +126,7 @@ There are two paths:
 
    Removing these paths is required. The package removal keeps `/var/lib/wazuh-indexer` and `/etc/wazuh-indexer` (and, on RPM-based hosts, `/etc/wazuh-dashboard` and `/var/ossec`). With them in place, the 5.0 Wazuh Indexer starts on the 4.x data and its 4.x security configuration, which rejects the 5.0 passwords: the playbook stops at `Wait for Wazuh indexer API` with `Last HTTP status: 401`. Keep the snapshot folder and the bundle outside these paths.
 
-4. **Deploy 5.0** with the playbooks, against the same inventory, from a new clone of the `v5.0.0` tag ([Before you start](#before-you-start)). While the registry is empty, the 4.x agents ask the new Wazuh Manager for a key and are refused (`Invalid password. Unable to add agent`), because the 5.0 installation requires an enrollment password. They keep their keys and keep retrying.
+4. **Deploy 5.0** with the playbooks, against the same inventory, from a new clone of the `v5.0.1` tag ([Before you start](#before-you-start)). While the registry is empty, the 4.x agents ask the new Wazuh Manager for a key and are refused (`Invalid password. Unable to add agent`), because the 5.0 installation requires an enrollment password. They keep their keys and keep retrying.
 
 5. **Import the identity, restore the published API passwords and check the result**, as in steps 3 to 5 of [New hosts](#new-hosts). The agents reconnect on their next retry with their 4.x ids, keys and groups.
 
@@ -155,7 +155,7 @@ There are two paths:
 
 5.0 does not read any 4.x configuration file, and the 5.0 roles have no variables for the Wazuh Manager configuration.
 
-- **Wazuh Manager configuration.** The 4.x `wazuh-manager` role renders `ossec.conf` from its variables (`wazuh_manager_config` and the `wazuh_manager_*` variables) and the 4.x `local_internal_options.conf` from its own template. They have no counterpart in the 5.0 roles, which only set the Wazuh Indexer hosts and the cluster settings of each node. Rewrite the settings you need in `/etc/wazuh-manager/wazuh-manager.conf` on each 5.0 Wazuh Manager node, as the [Manager configuration migration](https://github.com/wazuh/wazuh/blob/v5.0.0/docs/guide/migration/manager-configuration-migration.md) guide describes, taking the 4.x values from the rendered `/var/ossec/etc/ossec.conf` or from your 4.x variables. Validate the file and restart the Wazuh Manager:
+- **Wazuh Manager configuration.** The 4.x `wazuh-manager` role renders `ossec.conf` from its variables (`wazuh_manager_config` and the `wazuh_manager_*` variables) and the 4.x `local_internal_options.conf` from its own template. They have no counterpart in the 5.0 roles, which only set the Wazuh Indexer hosts and the cluster settings of each node. Rewrite the settings you need in `/etc/wazuh-manager/wazuh-manager.conf` on each 5.0 Wazuh Manager node, as the [Manager configuration migration](https://github.com/wazuh/wazuh/blob/5.0.1/docs/guide/migration/manager-configuration-migration.md) guide describes, taking the 4.x values from the rendered `/var/ossec/etc/ossec.conf` or from your 4.x variables. Validate the file and restart the Wazuh Manager:
 
   ```bash
   sudo /var/wazuh-manager/bin/wazuh-manager-conf validate
@@ -163,7 +163,7 @@ There are two paths:
   ```
 
 - **Later runs of the playbooks** keep these edits, with these exceptions in `wazuh-manager.conf`, which the `wazuh-manager` role sets on every run: the `<hosts>` of `<indexer>`, the `<node_name>`, `<node_type>`, `<key>`, `<bind_addr>` and `<node>` entries of `<cluster>`. The cluster `<bind_addr>` is set as described in [Cluster bind address](roles/wazuh-manager.md#cluster-bind-address); the agent listener's `<remote><https><bind_addr>` is kept. The `wazuh-indexer` role sets only `network.host`, `node.name`, `cluster.initial_cluster_manager_nodes`, `discovery.seed_hosts`, `plugins.security.nodes_dn` and `discovery.type` in `opensearch.yml`, and the heap size in `jvm.options`; the `wazuh-dashboard` role only `opensearch.hosts` and the Server API `url` in `opensearch_dashboards.yml`. Other settings in those files are kept.
-- **Rules, decoders and CDB lists** are rewritten as detection rules, engine decoders and KVDBs: [rules](https://github.com/wazuh/wazuh/blob/v5.0.0/docs/guide/migration/rules-4x-to-5x.md), [decoders](https://github.com/wazuh/wazuh/blob/v5.0.0/docs/guide/migration/xml-decoders-migration.md), [CDB lists](https://github.com/wazuh/wazuh/blob/v5.0.0/docs/guide/migration/cdb-to-kvdb-migration.md).
+- **Rules, decoders and CDB lists** are rewritten as detection rules, engine decoders and KVDBs: [rules](https://github.com/wazuh/wazuh/blob/v5.0.1/docs/guide/migration/rules-4x-to-5x.md), [decoders](https://github.com/wazuh/wazuh/blob/v5.0.1/docs/guide/migration/xml-decoders-migration.md), [CDB lists](https://github.com/wazuh/wazuh/blob/v5.0.1/docs/guide/migration/cdb-to-kvdb-migration.md).
 - **Group folders** (`shared/<group>/`) are carried by `wazuh-migrate-identity.py`. Each `agent.conf` must be valid for 5.0.
 
 ## Historical data
