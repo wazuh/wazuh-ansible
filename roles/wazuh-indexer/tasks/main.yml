@@ -417,13 +417,18 @@
         url: "https://{{ hostvars[inventory_hostname].private_ip }}:9200/_cat/health/"
         user: "admin"
         password: "{{ wazuh_credentials.WAZUH_INDEXER_ADMIN_PASSWORD }}"
+        # Send the basic auth header preemptively: once SAML is enabled, the
+        # indexer answers 401 with a WWW-Authenticate scheme urllib cannot
+        # handle (X-Security-IdP), and the module fails before retrying.
+        force_basic_auth: true
         validate_certs: false
         status_code: 200,401
         return_content: true
         timeout: 4
       register: _result
       until:
-        - _result is defined
+        # A failed request (e.g. 401) registers a result without content.
+        - _result.content is defined
         - '"green" in _result.content or ( "yellow" in _result.content and single_node )'
       retries: "{{ wazuh_indexer_api_retries }}"
       delay: 5
