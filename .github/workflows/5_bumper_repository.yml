@@ -15,7 +15,7 @@ on:
         required: false
         type: string
       tag:
-        description: 'Change branch references to tag-like references (e.g. v5.0.0-alpha7)'
+        description: 'Change branch references to tag-like references (e.g. v5.0.1-alpha7)'
         default: false
         required: false
         type: boolean
