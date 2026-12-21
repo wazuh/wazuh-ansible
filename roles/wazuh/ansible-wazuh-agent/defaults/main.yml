@@ -1,5 +1,5 @@
 ---
-wazuh_agent_version: 4.10.6
+wazuh_agent_version: 4.10.7
 
 # Custom packages installation
 
