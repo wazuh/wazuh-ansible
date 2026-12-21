@@ -9,7 +9,7 @@ These playbooks install and configure Wazuh agent, manager and indexer and dashb
 
 ## Branches
 
-Each Wazuh version has its own branch (for example `5.0.1`), and each release has its tag (for example `v5.0.1`).
+Each Wazuh version has its own branch (for example `5.0.4`), and each release has its tag (for example `v5.0.4`).
 
 ## Compatibility
 
