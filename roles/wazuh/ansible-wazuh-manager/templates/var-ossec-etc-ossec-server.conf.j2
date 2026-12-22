@@ -394,6 +394,9 @@
 {% endif -%}
 
   <!-- Files to monitor (localfiles) -->
+{# Same as the manager package: when journald is available, add the journald
+   localfile and skip the syslog files it already covers (wazuh_manager_journald_covered_logs). #}
+{% set wazuh_manager_has_journald = (wazuh_manager_journalctl.rc | default(1)) == 0 %}
 {% for localfile in wazuh_manager_config.localfiles.common %}
 
   <localfile>
@@ -432,7 +435,7 @@
 {% endfor %}
 
 {% if ansible_facts.os_family == "Debian" %}
-{% for localfile in wazuh_manager_config.localfiles.debian %}
+{% for localfile in wazuh_manager_config.localfiles.debian if not (wazuh_manager_has_journald and localfile.location is defined and localfile.location in wazuh_manager_journald_covered_logs) %}
 
   <localfile>
      <log_format>{{ localfile.format }}</log_format>
@@ -471,7 +474,7 @@
 {% endif -%}
 
 {% if ansible_facts.os_family == "RedHat" %}
-{% for localfile in wazuh_manager_config.localfiles.centos %}
+{% for localfile in wazuh_manager_config.localfiles.centos if not (wazuh_manager_has_journald and localfile.location is defined and localfile.location in wazuh_manager_journald_covered_logs) %}
 
   <localfile>
      <log_format>{{ localfile.format }}</log_format>
@@ -507,6 +510,13 @@
      {% endif %}
   </localfile>
 {% endfor %}
+{% endif -%}
+
+{% if wazuh_manager_has_journald %}
+  <localfile>
+    <log_format>journald</log_format>
+    <location>journald</location>
+  </localfile>
 {% endif -%}
 
 {% if wazuh_manager_config.syslog_outputs is defined %}
