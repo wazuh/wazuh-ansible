@@ -32,6 +32,8 @@ indexer_conf_path: /etc/wazuh-indexer
 indexer_index_path: /var/lib/wazuh-indexer/
 
 # Security password
+# Name of an extra indexer user created with indexer_admin_password and indexer_custom_user_role.
+# Leave empty (or set a boolean) to skip it.
 indexer_custom_user: ""
 indexer_custom_user_role: "admin"
 
