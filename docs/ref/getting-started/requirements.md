@@ -15,10 +15,15 @@ Here is a detailed outline of the requirements needed to implement Wazuh using w
   - Git: Required for cloning the wazuh-ansible repository.
   - SSH: Necessary for connecting to remote servers.
   - OpenSSL: Used to create the certificate authority of a distributed deployment and issue its certificates.
+  - pywinrm: Required only to manage Windows endpoints over WinRM. Install it in the same Python environment as Ansible: `pip install pywinrm`.
 - **Privileges**: the deployment playbooks need no `sudo` on the control node: they create the passwords and the certificate authority of the deployment as the user running `ansible-playbook`.
 - **Ansible Collections**: the collections listed in the `requirements.yml` file (`community.general` and `ansible.windows`) come with the `ansible` package, so they are not downloaded from Ansible Galaxy.
 
+  Install the `ansible` package in a virtual environment: recent distributions, such as Ubuntu 24.04, refuse `pip install` outside of one (`externally-managed-environment`). On Debian and Ubuntu, install the `python3-venv` package first.
+
   ```bash
+  python3 -m venv ~/venv-wazuh-ansible
+  source ~/venv-wazuh-ansible/bin/activate
   pip install ansible==9.13.0
   ```
 

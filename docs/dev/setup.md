@@ -24,8 +24,12 @@ Refer to the [Requirements](../ref/getting-started/requirements.md) section in t
 
 - Install Ansible: the `ansible` package of PyPI includes the collections listed in the `requirements.yml` file (`community.general` and `ansible.windows`), so they do not need to be downloaded from Ansible Galaxy.
 
+  Use a virtual environment: recent distributions, such as Ubuntu 24.04, refuse `pip install` outside of one (`externally-managed-environment`). On Debian and Ubuntu, install the `python3-venv` package first.
+
   ```bash
     cd wazuh-ansible
+    python3 -m venv ~/venv-wazuh-ansible
+    source ~/venv-wazuh-ansible/bin/activate
     pip install ansible==9.13.0
   ```
 
