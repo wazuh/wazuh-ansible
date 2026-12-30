@@ -9,17 +9,17 @@ Here is a detailed outline of the requirements needed to implement Wazuh using w
 
 **Control Node Requirements**:
 
-- **Ansible**: Install ansible-core 2.16 or newer.
+- **Ansible**: Install the `ansible` package from PyPI, version 9.13.0 (it includes ansible-core 2.16).
 - **Python**: Use Python version 3.10 or newer.
 - **Additional Tools**:
   - Git: Required for cloning the wazuh-ansible repository.
   - SSH: Necessary for connecting to remote servers.
   - OpenSSL: Used to create the certificate authority of a distributed deployment and issue its certificates.
 - **Privileges**: the deployment playbooks need no `sudo` on the control node: they create the passwords and the certificate authority of the deployment as the user running `ansible-playbook`.
-- **Ansible Collections**: Ensure all required Ansible collections listed in the `requirements.yml` file are installed. Use the `ansible-galaxy` command to do so.
+- **Ansible Collections**: the collections listed in the `requirements.yml` file (`community.general` and `ansible.windows`) come with the `ansible` package, so they are not downloaded from Ansible Galaxy.
 
   ```bash
-  ansible-galaxy install -r requirements.yml
+  pip install ansible==9.13.0
   ```
 
 - **Inventory Configuration**: Create an `inventory.ini` file, in the folder of the clone, to list your target hosts: copy `inventory/aio.ini.example` or `inventory/cluster.ini.example` and fill in the addresses. The `ansible.cfg` of the repository reads it, so `-i inventory.ini` is optional when the commands run from that folder.

@@ -11,3 +11,7 @@ skip_list:
   - 'ignore-errors'
   - 'role-name'
   - 'var-naming'
+
+# The collections come bundled in the `ansible` package (see requirements.yml):
+# do not try to download them from Ansible Galaxy.
+offline: true

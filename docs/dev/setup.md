@@ -7,7 +7,7 @@ Refer to the [Requirements](../ref/getting-started/requirements.md) section in t
 ## Toolchain for Deploying Wazuh with Ansible
 
 - Ansible:
-    Ensure ansible-core 2.16 or newer is installed.
+    Install the `ansible` package from PyPI, version 9.13.0. It includes ansible-core 2.16 and the Ansible collections that the playbooks use, so nothing is downloaded from Ansible Galaxy.
 
 - Python:
     Python 3.10 or newer is required on the control node.
@@ -22,11 +22,11 @@ Refer to the [Requirements](../ref/getting-started/requirements.md) section in t
     git clone --branch v5.0.4 https://github.com/wazuh/wazuh-ansible.git
   ```
 
-- Install Ansible collections: use the `ansible-galaxy` command to install the required Ansible collections specified in the `requirements.yml` file.
+- Install Ansible: the `ansible` package of PyPI includes the collections listed in the `requirements.yml` file (`community.general` and `ansible.windows`), so they do not need to be downloaded from Ansible Galaxy.
 
   ```bash
     cd wazuh-ansible
-    ansible-galaxy install -r requirements.yml
+    pip install ansible==9.13.0
   ```
 
 ## Deployment

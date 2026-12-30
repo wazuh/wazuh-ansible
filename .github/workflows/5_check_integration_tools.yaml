@@ -189,12 +189,16 @@ jobs:
           ref: ${{ steps.ctx.outputs.pr_head_ref }}
           path: wazuh-ansible/
 
-      - name: Run ansible-lint
-        uses: ansible/ansible-lint@v25
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
         with:
-          args: "-v wazuh-agent.yml wazuh-aio.yml wazuh-distributed.yml .github/playbooks/gather_agent_logs.yml .github/playbooks/gather_central_logs.yml"
-          working_directory: "wazuh-ansible"
-          requirements_file: "requirements.yml"
+          python-version: '3.12'
+
+      - name: Run ansible-lint
+        working-directory: wazuh-ansible
+        run: |
+          pip install ansible==9.13.0 'ansible-lint>=25,<26'
+          ansible-lint -v wazuh-agent.yml wazuh-aio.yml wazuh-distributed.yml .github/playbooks/gather_agent_logs.yml .github/playbooks/gather_central_logs.yml
 
       - name: Read version info from VERSION.json
         id: version
@@ -307,8 +311,7 @@ jobs:
           sudo wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
           sudo chmod +x /usr/local/bin/yq
           pip install ./wazuh-automation/deployability/modules/allocation
-          pip install ansible-core==2.16
-          ansible-galaxy collection install -r wazuh-ansible/requirements.yml
+          pip install ansible==9.13.0
 
       # -----------------------------------------------------------------------
       # Provision: create SSH key and allocate EC2 instances

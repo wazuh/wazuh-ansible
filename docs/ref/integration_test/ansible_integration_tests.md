@@ -152,7 +152,7 @@ Runs once per matrix combination. Each instance is fully independent.
 2. Checkout `wazuh-ansible` at `pr_head_ref`
 3. Checkout `wazuh-automation` at `automation_reference`
 4. Set up Python 3.12
-5. Install dependencies: `yq`, `ansible-core==2.16`, `ansible-galaxy` collections from `requirements.yml`, allocator Python requirements
+5. Install dependencies: `yq`, `ansible==9.13.0` (it includes ansible-core 2.16 and the collections of `requirements.yml`), allocator Python requirements
 
 #### SSH key pair creation
 
