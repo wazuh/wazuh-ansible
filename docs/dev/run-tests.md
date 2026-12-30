@@ -4,9 +4,9 @@ The Wazuh Ansible project has been developed to adhere to code quality and testi
 
 ## Prerequisites
 
-Before running the tests, ensure you have Ansible and Ansible Lint installed. You can install Ansible Lint via pip using the following command: `pip install ansible-lint`.
+Before running the tests, ensure you have Ansible and Ansible Lint installed. You can install both via pip using the following command: `pip install ansible==9.13.0 "ansible-lint>=25,<26"`.
 
-Additionally, you need to download the required Ansible collections specified in the `requirements.yml` file of the project. To install these collections, run: `ansible-galaxy collection install -r requirements.yml`.
+The `ansible` package includes the Ansible collections of the `requirements.yml` file of the project, so they are not downloaded from Ansible Galaxy. Ansible Lint runs in offline mode (see the `.ansible-lint` file).
 
 ## Running the Tests
 

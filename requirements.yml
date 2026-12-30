@@ -1,6 +1,11 @@
 ---
+# Collections used by the playbooks and roles of this repository.
+# They are bundled in the `ansible` package of PyPI (ansible==9.13.0, which keeps
+# ansible-core 2.16), so there is no need to download them from Ansible Galaxy:
+#   pip install ansible==9.13.0
+# Keep the versions below equal to the ones bundled in that package.
 collections:
   - name: community.general
-  - name: community.docker
+    version: 8.6.8
   - name: ansible.windows
-  - name: community.windows
+    version: 2.5.0

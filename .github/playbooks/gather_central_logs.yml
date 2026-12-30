@@ -40,7 +40,7 @@
         - wazuh-manager
         - wazuh-dashboard
 
-    - name: Make sure local_log_file_path directory exists on local machine
+    - name: Make sure compressed_individual_logs directory exists on local machine
       delegate_to: localhost
       become: false
       ansible.builtin.file:

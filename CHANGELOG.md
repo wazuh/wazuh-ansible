@@ -9,6 +9,7 @@
 
 | Issue | Comment |
 | - | - |
+| [#2511](https://github.com/wazuh/wazuh-ansible/issues/2511) | Stop downloading the Ansible collections from Ansible Galaxy: install the `ansible` 9.13.0 package from PyPI, which includes them, in the documentation and in the `5_check_integration_tools.yaml` workflow. Pin the versions in `requirements.yml` and remove the unused `community.docker` and `community.windows` |
 | [#2256](https://github.com/wazuh/wazuh-ansible/pull/2256) | Adapt Allocator install and invocation to the new installable Python package |
 
 ### Removed

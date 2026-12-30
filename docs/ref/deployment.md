@@ -11,7 +11,7 @@ Additionally, ensure you clone the `wazuh-ansible` repository and install the ne
 ```bash
   git clone --branch v5.0.4 https://github.com/wazuh/wazuh-ansible.git
   cd wazuh-ansible
-  ansible-galaxy install -r requirements.yml
+  pip install ansible==9.13.0
 ```
 
 In a distributed deployment, the deployment playbooks create the passwords and the certificate authority of the deployment on the control node, with `openssl`, as the user running `ansible-playbook`. See [Credentials and certificates](#credentials-and-certificates).
